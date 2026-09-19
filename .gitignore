@@ -1,0 +1,9 @@
+# build products
+build/
+vendor/ntfs-3g/
+*.xcodeproj/
+DerivedData/
+.DS_Store
+
+# third-party commercial installers dropped in for reference: never commit
+*.dmg

@@ -1,0 +1,5 @@
+-I../vendor/ntfs-3g/include/ntfs-3g
+-I../vendor/ntfs-3g
+-DHAVE_CONFIG_H
+-Wall
+-Wextra
