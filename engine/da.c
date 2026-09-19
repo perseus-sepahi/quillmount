@@ -98,16 +98,21 @@ static int cf_to_cstr(CFTypeRef v, char *out, size_t len)
 	return 0;
 }
 
+/*
+ * For listing only. An unprivileged process never opens device nodes here:
+ * it could not read physical disks anyway, and the attempt makes macOS show
+ * a blocking "access removable volumes" privacy prompt for a GUI app.
+ */
 static int disk_is_ntfs(DADiskRef disk, const char *bsd)
 {
-	int r = boot_sector_is_ntfs(bsd);
+	int r = geteuid() == 0 ? boot_sector_is_ntfs(bsd) : -1;
 	char kind[64];
 	CFDictionaryRef desc;
 	size_t i;
 
 	if (r >= 0)
 		return r;
-	/* Unprivileged: trust what the system's probe said ("ntfs", "ufsd_NTFS", ...). */
+	/* Trust what the system's probe said ("ntfs", "ufsd_NTFS", ...). */
 	desc = DADiskCopyDescription(disk);
 	if (!desc)
 		return 0;

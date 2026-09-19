@@ -7,3 +7,4 @@ DerivedData/
 
 # third-party commercial installers dropped in for reference: never commit
 *.dmg
+dist/
