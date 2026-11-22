@@ -8,3 +8,8 @@ DerivedData/
 # third-party commercial installers dropped in for reference: never commit
 *.dmg
 dist/
+
+# signed release artifacts (published as GitHub Release assets)
+macOS/Direct/*.dmg
+macOS/Direct/*.zip
+macOS/Direct/*.sha256

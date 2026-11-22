@@ -1,6 +1,6 @@
 #!/bin/bash
 # Fetches (if needed) and builds libntfs-3g and the ntfsprogs tools as static
-# arm64 binaries. The FUSE driver is not built: Quill supplies its own front end.
+# arm64 binaries. The FUSE driver is not built: Quillmount supplies its own front end.
 #
 # The library is linked from the build tree; `make install` is not used because
 # libtool's install step cannot cope with spaces in the project path.

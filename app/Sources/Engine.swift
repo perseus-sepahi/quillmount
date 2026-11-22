@@ -1,9 +1,9 @@
 import Foundation
 import Darwin
 
-/// One NTFS volume as reported by `quillfs list`.
+/// One NTFS volume as reported by `quillmount list`.
 struct NTFSVolume: Identifiable, Equatable {
-    enum State: String { case quillRW = "quill-rw", quillRO = "quill-ro", system, unmounted }
+    enum State: String { case mountedRW = "mounted-rw", mountedRO = "mounted-ro", system, unmounted }
     let bsd: String
     let label: String
     let bytes: Int64
@@ -13,13 +13,13 @@ struct NTFSVolume: Identifiable, Equatable {
     var sizeText: String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
 }
 
-/// Thin wrapper around the bundled `quillfs` tool and the optional root daemon.
+/// Thin wrapper around the bundled `quillmount` tool and the optional root daemon.
 enum Engine {
-    static let daemonSocket = "/var/run/quill.sock"
-    static let daemonPlist = "/Library/LaunchDaemons/com.perseus.quill.daemon.plist"
+    static let daemonSocket = "/var/run/quillmount.sock"
+    static let daemonPlist = "/Library/LaunchDaemons/com.williamsepahi.Quillmount.daemon.plist"
 
     static var helpers: URL { Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers") }
-    static var quillfs: String { helpers.appendingPathComponent("quillfs").path }
+    static var quillmount: String { helpers.appendingPathComponent("quillmount").path }
 
     @discardableResult
     static func run(_ tool: String, _ args: [String]) -> (status: Int32, out: String, err: String) {
@@ -37,7 +37,7 @@ enum Engine {
     }
 
     static func volumes() -> [NTFSVolume] {
-        run(quillfs, ["list"]).out.split(separator: "\n").compactMap { line in
+        run(quillmount, ["list"]).out.split(separator: "\n").compactMap { line in
             let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
             guard f.count >= 5, let state = NTFSVolume.State(rawValue: f[3]) else { return nil }
             return NTFSVolume(bsd: f[0], label: f[1].isEmpty ? "Untitled" : f[1],
@@ -84,8 +84,8 @@ enum Engine {
         if let reply = askDaemon("mount \(v.bsd)\(readOnly ? " ro" : "")\n") {
             return reply.hasPrefix("OK") ? nil : reply
         }
-        let cmd = "\(shellQuote(quillfs)) mount \(readOnly ? "-r " : "")--uid \(getuid()) --gid \(getgid()) /dev/\(v.bsd)"
-        let r = runAsAdmin(cmd, prompt: "Quill needs administrator rights to open the disk “\(v.label)”.")
+        let cmd = "\(shellQuote(quillmount)) mount \(readOnly ? "-r " : "")--uid \(getuid()) --gid \(getgid()) /dev/\(v.bsd)"
+        let r = runAsAdmin(cmd, prompt: "Quillmount needs administrator rights to open the disk “\(v.label)”.")
         if r.ok { return nil }
         return r.message.contains("-128") ? "Cancelled." : r.message
     }
@@ -98,10 +98,10 @@ enum Engine {
 
     static func setAutoMount(_ on: Bool) -> String? {
         let script = Bundle.main.url(forResource: on ? "install-daemon" : "uninstall-daemon", withExtension: "sh")!.path
-        let cmd = on ? "\(shellQuote(script)) \(shellQuote(quillfs))" : shellQuote(script)
+        let cmd = on ? "\(shellQuote(script)) \(shellQuote(quillmount))" : shellQuote(script)
         let r = runAsAdmin(cmd, prompt: on
-            ? "Quill will install its helper so NTFS drives mount read-write automatically."
-            : "Quill will remove its automatic mounting helper.")
+            ? "Quillmount will install its helper so NTFS drives mount read-write automatically."
+            : "Quillmount will remove its automatic mounting helper.")
         if r.ok { return nil }
         return r.message.contains("-128") ? "Cancelled." : r.message
     }

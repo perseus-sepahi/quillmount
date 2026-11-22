@@ -1,5 +1,5 @@
 #!/bin/bash
-# End-to-end tests for quillfs.
+# End-to-end tests for quillmount.
 #
 # Everything happens on a scratch image *file* inside a temporary directory:
 # no block device is opened and no existing volume is touched. Results are
@@ -7,9 +7,9 @@
 set -u
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-Q="$ROOT/build/quillfs"
+Q="$ROOT/build/quillmount"
 PROGS="$ROOT/vendor/ntfs-3g/ntfsprogs"
-WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/quilltest.XXXXXX")" && pwd -P)"
+WORK="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/quillmounttest.XXXXXX")" && pwd -P)"
 IMG="$WORK/vol.img"
 MNT="$WORK/mnt"
 PASS=0
@@ -22,24 +22,24 @@ check() { if eval "$2" >/dev/null 2>&1; then ok "$1"; else bad "$1"; fi; }
 mount_img() { "$Q" mount "$@" "$IMG" "$MNT" >/dev/null; }
 unmount_img() {
 	umount "$MNT" 2>/dev/null || diskutil unmount force "$MNT" >/dev/null 2>&1
-	for _ in $(seq 1 50); do pgrep -f "quillfs mount.*$IMG" >/dev/null || return 0; sleep 0.1; done
+	for _ in $(seq 1 50); do pgrep -f "quillmount mount.*$IMG" >/dev/null || return 0; sleep 0.1; done
 	return 1
 }
 cleanup() {
 	mount | grep -q " $MNT " && unmount_img
-	pkill -f "quillfs mount.*$WORK" 2>/dev/null
+	pkill -f "quillmount mount.*$WORK" 2>/dev/null
 	rm -rf "$WORK"
 }
 trap cleanup EXIT
 
-[ -x "$Q" ] || { echo "build/quillfs is missing: run make first"; exit 1; }
+[ -x "$Q" ] || { echo "build/quillmount is missing: run make first"; exit 1; }
 mkdir -p "$MNT"
 mkfile -n 300m "$IMG"
-"$PROGS/mkntfs" -F -Q -L "Quill Test" "$IMG" >/dev/null 2>&1 || { echo "mkntfs failed"; exit 1; }
+"$PROGS/mkntfs" -F -Q -L "Quillmount Test" "$IMG" >/dev/null 2>&1 || { echo "mkntfs failed"; exit 1; }
 
 echo "== mount"
 check "mounts read-write over a Unix socket" 'mount_img'
-check "appears in the mount table" 'mount | grep -q "quill-img.*$MNT"'
+check "appears in the mount table" 'mount | grep -q "quillmount-img.*$MNT"'
 check "probe reports the label" '"$Q" probe "$IMG" 2>&1 | grep -q busy || true'
 cd "$MNT" || exit 1
 
@@ -87,7 +87,7 @@ mv r3 r2;                       check "rename over an existing file" '[ "$(cat r
 mkdir m1 m2; echo in > m1/f; mv m1 m2/
 check "move a directory into another" '[ "$(cat m2/m1/f)" = in ]'
 mkdir e1 e2; mv e1 e2;          check "rename a directory onto an empty one (moves inside)" '[ -d e2/e1 ]'
-check "no temporary rename names left behind" '! ls -a | grep -q quill-rename'
+check "no temporary rename names left behind" '! ls -a | grep -q quillmount-rename'
 
 echo "== links"
 ln r2 hard;                     check "hard link shares content" '[ "$(cat hard)" = one ] && [ "$(stat -f %l hard)" = 2 ]'
@@ -114,13 +114,13 @@ LONG=$(printf 'n%.0s' $(seq 1 255)); echo l > "$LONG"
 check "255 character name works, 256 is refused" '[ -f "$LONG" ] && ! touch "${LONG}x" 2>/dev/null'
 
 echo "== extended attributes (AppleDouble as named streams)"
-xattr -w com.quill.test "value-1" a.txt
-check "xattr can be read back" '[ "$(xattr -p com.quill.test a.txt)" = value-1 ]'
+xattr -w com.quillmount.test "value-1" a.txt
+check "xattr can be read back" '[ "$(xattr -p com.quillmount.test a.txt)" = value-1 ]'
 check "no ._ sidecar is visible" '! ls -a | grep -q "^\._"'
-mv a.txt a2.txt;                check "xattr follows a rename" '[ "$(xattr -p com.quill.test a2.txt)" = value-1 ]'
-cp -p a2.txt a3.txt;            check "xattr is copied by cp -p" '[ "$(xattr -p com.quill.test a3.txt)" = value-1 ]'
-xattr -w com.quill.dir yes d1;  check "xattr on a directory" '[ "$(xattr -p com.quill.dir d1)" = yes ]'
-xattr -d com.quill.test a3.txt; check "xattr can be deleted" '! xattr -p com.quill.test a3.txt 2>/dev/null'
+mv a.txt a2.txt;                check "xattr follows a rename" '[ "$(xattr -p com.quillmount.test a2.txt)" = value-1 ]'
+cp -p a2.txt a3.txt;            check "xattr is copied by cp -p" '[ "$(xattr -p com.quillmount.test a3.txt)" = value-1 ]'
+xattr -w com.quillmount.dir yes d1;  check "xattr on a directory" '[ "$(xattr -p com.quillmount.dir d1)" = yes ]'
+xattr -d com.quillmount.test a3.txt; check "xattr can be deleted" '! xattr -p com.quillmount.test a3.txt 2>/dev/null'
 
 echo "== many files (forces directory B+tree splits)"
 mkdir many
@@ -160,7 +160,7 @@ assert u.normalize(\"NFD\",\"Ångström-café\").encode(\"utf-16-le\") not in d"
 check "no ._ files exist on disk" '! "$PROGS/ntfsls" -a "$IMG" | grep -q "^\._"'
 check "AppleDouble lives in a named stream" '"$PROGS/ntfsinfo" -F a2.txt "$IMG" | grep -q AppleDouble'
 check "remounts" 'mount_img'
-check "data and xattrs persist across a remount" 'cmp "$MNT/rw.bin" "$WORK/rw.ref" && [ "$(xattr -p com.quill.test "$MNT/a2.txt")" = value-1 ] && [ "$(ls "$MNT/many" | wc -l)" -eq 1500 ]'
+check "data and xattrs persist across a remount" 'cmp "$MNT/rw.bin" "$WORK/rw.ref" && [ "$(xattr -p com.quillmount.test "$MNT/a2.txt")" = value-1 ] && [ "$(ls "$MNT/many" | wc -l)" -eq 1500 ]'
 unmount_img
 
 echo "== read-only mount"
@@ -173,7 +173,7 @@ echo "== safety"
 check "a second mount of a mounted image is refused" 'mount_img && ! "$Q" mount "$IMG" "$WORK/mnt2" 2>/dev/null; unmount_img'
 printf 'this is not ntfs' | dd of="$WORK/junk.img" bs=1m count=1 conv=sync 2>/dev/null
 check "a non-NTFS image is refused with a clear message" '"$Q" mount "$WORK/junk.img" "$MNT" 2>&1 | grep -qi "not an ntfs"'
-mount_img; PID=$(pgrep -f "quillfs mount.*$IMG" | head -1); echo sig > "$MNT/sig.txt"; kill -TERM "$PID"; sleep 2
+mount_img; PID=$(pgrep -f "quillmount mount.*$IMG" | head -1); echo sig > "$MNT/sig.txt"; kill -TERM "$PID"; sleep 2
 check "SIGTERM unmounts and flushes" '! mount | grep -q " $MNT " && "$PROGS/ntfscat" "$IMG" sig.txt | grep -q sig'
 
 echo

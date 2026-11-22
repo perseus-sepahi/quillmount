@@ -1,11 +1,11 @@
 /*
- * da - DiskArbitration integration: `quillfs daemon` and `quillfs list`.
+ * da - DiskArbitration integration: `quillmount daemon` and `quillmount list`.
  *
  * Copyright (c) 2026 Perseus Sepahi
  * Licensed under the GNU GPL v2 or later (links against libntfs-3g).
  *
  * The daemon runs as root from launchd. For every NTFS volume that appears it
- * vetoes the system's read-only mount and starts one `quillfs mount` worker,
+ * vetoes the system's read-only mount and starts one `quillmount mount` worker,
  * which opens the device and immediately drops to the console user. Workers
  * are separate processes so that a fault while parsing one damaged volume
  * cannot take down the daemon or another volume.
@@ -31,11 +31,11 @@
 #include <IOKit/IOKitLib.h>
 #include <IOKit/storage/IOMedia.h>
 
-#include "quill.h"
+#include "quillmount.h"
 
 extern char **environ;
 
-#define CONTROL_SOCKET "/var/run/quill.sock"
+#define CONTROL_SOCKET "/var/run/quillmount.sock"
 #define MAX_VOLS 64
 
 struct vol_entry {
@@ -124,13 +124,13 @@ static int disk_is_ntfs(DADiskRef disk, const char *bsd)
 }
 
 /* Finds our NFS mount for a device by the socket name in its source string. */
-static int quill_mount_for(const char *bsd, char *where, size_t len, int *readonly)
+static int our_mount_for(const char *bsd, char *where, size_t len, int *readonly)
 {
 	struct statfs *mnt;
 	char needle[64];
 	int i, n = getmntinfo(&mnt, MNT_NOWAIT);
 
-	snprintf(needle, sizeof(needle), "/" QUILL_SOCK_PREFIX "%s.sock>", bsd);
+	snprintf(needle, sizeof(needle), "/" QUILLMOUNT_SOCK_PREFIX "%s.sock>", bsd);
 	for (i = 0; i < n; i++)
 		if (!strcmp(mnt[i].f_fstypename, "nfs") && strstr(mnt[i].f_mntfromname, needle)) {
 			if (where)
@@ -223,8 +223,8 @@ int q_list(void)
 			cf_to_cstr(CFDictionaryGetValue(desc, kDADiskDescriptionVolumeNameKey), label, sizeof(label));
 			cf_to_cstr(CFDictionaryGetValue(desc, kDADiskDescriptionVolumePathKey), path, sizeof(path));
 			/* device, label, bytes, state, mount point */
-			if (quill_mount_for(bsd, where, sizeof(where), &ro))
-				printf("%s\t%s\t%lld\t%s\t%s\n", bsd, label, size, ro ? "quill-ro" : "quill-rw", where);
+			if (our_mount_for(bsd, where, sizeof(where), &ro))
+				printf("%s\t%s\t%lld\t%s\t%s\n", bsd, label, size, ro ? "mounted-ro" : "mounted-rw", where);
 			else if (path[0])
 				printf("%s\t%s\t%lld\tsystem\t%s\n", bsd, label, size, path);
 			else
@@ -267,11 +267,11 @@ static struct vol_entry *entry_for(const char *bsd, int create)
  * The daemon only ever touches a volume whose boot sector it has read itself
  * and found to be NTFS. What the system's probe says is not enough: a daemon
  * without the rights to open a device must not veto or unmount it either.
- * QUILL_ONLY (comma separated BSD names) narrows this further, for tests.
+ * QUILLMOUNT_ONLY (comma separated BSD names) narrows this further, for tests.
  */
 static int claimable(const char *bsd)
 {
-	const char *only = getenv("QUILL_ONLY");
+	const char *only = getenv("QUILLMOUNT_ONLY");
 
 	if (!valid_bsd(bsd))
 		return 0;
@@ -327,11 +327,11 @@ static int start_worker(struct vol_entry *e)
 	argv[n++] = "--gid";
 	argv[n++] = gid_s;
 	argv[n++] = dev;
-	if (getenv("QUILL_MOUNT_ROOT")) {
+	if (getenv("QUILLMOUNT_MOUNT_ROOT")) {
 		/* Test hook: mount under a private directory instead of /Volumes. */
 		static char mp[1024];
 
-		snprintf(mp, sizeof(mp), "%s/%s", getenv("QUILL_MOUNT_ROOT"), e->bsd);
+		snprintf(mp, sizeof(mp), "%s/%s", getenv("QUILLMOUNT_MOUNT_ROOT"), e->bsd);
 		argv[n++] = mp;
 	}
 	argv[n] = NULL;
@@ -361,7 +361,7 @@ static void on_appeared(DADiskRef disk, void *ctx)
 		return;
 	pthread_mutex_lock(&g_lock);
 	e = entry_for(bsd, 1);
-	if (e && !e->pid && !e->released && !e->failed && !quill_mount_for(bsd, NULL, 0, NULL))
+	if (e && !e->pid && !e->released && !e->failed && !our_mount_for(bsd, NULL, 0, NULL))
 		start_worker(e);
 	pthread_mutex_unlock(&g_lock);
 }
@@ -407,7 +407,7 @@ static DADissenterRef on_mount_approval(DADiskRef disk, void *ctx)
 	if (g_verbose)
 		q_log("%s: vetoing the system mount", bsd);
 	return DADissenterCreate(kCFAllocatorDefault, kDAReturnExclusiveAccess,
-			CFSTR("Quill mounts this NTFS volume read-write"));
+			CFSTR("Quillmount mounts this NTFS volume read-write"));
 }
 
 /* Is anything else from the same physical disk still mounted? */
@@ -418,7 +418,7 @@ static int siblings_mounted(const char *whole)
 	int i, n = getmntinfo(&mnt, MNT_NOWAIT);
 
 	snprintf(a, sizeof(a), "/dev/%ss", whole);
-	snprintf(b, sizeof(b), "/" QUILL_SOCK_PREFIX "%ss", whole);
+	snprintf(b, sizeof(b), "/" QUILLMOUNT_SOCK_PREFIX "%ss", whole);
 	for (i = 0; i < n; i++)
 		if (!strncmp(mnt[i].f_mntfromname, a, strlen(a)) || strstr(mnt[i].f_mntfromname, b))
 			return 1;
@@ -446,7 +446,7 @@ static void after_worker_exit(struct vol_entry *e, int status)
 		if (whole) {
 			const char *wb = DADiskGetBSDName(whole);
 
-			if (wb && !siblings_mounted(wb) && !getenv("QUILL_NO_EJECT"))
+			if (wb && !siblings_mounted(wb) && !getenv("QUILLMOUNT_NO_EJECT"))
 				DADiskEject(whole, kDADiskEjectOptionDefault, NULL, NULL);
 			CFRelease(whole);
 		}
@@ -476,7 +476,7 @@ static void on_timer(CFRunLoopTimerRef timer, void *info)
 	/* Volumes that were plugged in before anybody logged in. */
 	for (i = 0; i < MAX_VOLS; i++)
 		if (g_vols[i].bsd[0] && !g_vols[i].pid && !g_vols[i].released && !g_vols[i].failed
-		    && !quill_mount_for(g_vols[i].bsd, NULL, 0, NULL))
+		    && !our_mount_for(g_vols[i].bsd, NULL, 0, NULL))
 			start_worker(&g_vols[i]);
 	pthread_mutex_unlock(&g_lock);
 }
@@ -513,7 +513,7 @@ static void *control_main(void *arg)
 		mode[0] = 0;
 		fields = sscanf(line, "mount %31s %7s", bsd, mode);
 		if (!strncmp(line, "ping", 4)) {
-			reply = "OK " QUILL_VERSION "\n";
+			reply = "OK " QUILLMOUNT_VERSION "\n";
 		} else if (fields >= 1 && valid_bsd(bsd)) {
 			if (!claimable(bsd)) {
 				reply = "ERR not an NTFS volume\n";
@@ -524,7 +524,7 @@ static void *control_main(void *arg)
 				e = entry_for(bsd, 1);
 				if (!e) {
 					reply = "ERR too many volumes\n";
-				} else if (e->pid || quill_mount_for(bsd, NULL, 0, NULL)) {
+				} else if (e->pid || our_mount_for(bsd, NULL, 0, NULL)) {
 					reply = "ERR already mounted\n";
 				} else {
 					e->released = e->failed = 0;
@@ -605,7 +605,7 @@ int q_daemon(int argc, char **argv, const char *self)
 	if (geteuid() == 0)
 		start_control_socket();
 
-	q_log("daemon %s ready", QUILL_VERSION);
+	q_log("daemon %s ready", QUILLMOUNT_VERSION);
 	CFRunLoopRun();
 
 	/* Shutting down: ask every worker to unmount and flush, then wait for them. */

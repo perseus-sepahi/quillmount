@@ -1177,7 +1177,7 @@ int qv_rename(qvol *v, uint64_t fromdir, const char *from, uint64_t todir, const
 				goto out;
 			}
 		}
-		snprintf(tmpname, sizeof(tmpname), ".quill-rename-%08x", ++v->tmp_seq);
+		snprintf(tmpname, sizeof(tmpname), ".quillmount-rename-%08x", ++v->tmp_seq);
 		tmplen = name_in(tmpname, &tmp, NULL);
 		if (tmplen < 0) {
 			err = -tmplen;
@@ -1284,7 +1284,7 @@ static int rd_filler(void *dirent, const ntfschar *name, const int name_len,
 	out = name_out(name, name_len);
 	if (!out)
 		return 0; /* unrepresentable name: skip it rather than fail the listing */
-	if ((c->at_root && hidden_at_root(out)) || !strncmp(out, ".quill-rename-", 14)) {
+	if ((c->at_root && hidden_at_root(out)) || !strncmp(out, ".quillmount-rename-", 19)) {
 		free(out);
 		return 0;
 	}

@@ -1,14 +1,14 @@
 #!/bin/bash
-# Builds dist/Quill NTFS.app: the SwiftUI menu bar app with the engine, the
+# Builds dist/Quillmount.app: the SwiftUI menu bar app with the engine, the
 # ntfsprogs tools and the helper scripts inside, ad-hoc signed.
 set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-APP="$ROOT/dist/Quill NTFS.app"
+APP="$ROOT/dist/Quillmount.app"
 TMP="$ROOT/build/app"
 rm -rf "$APP" "$TMP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" "$APP/Contents/Helpers" "$TMP"
 
 swiftc -O -target arm64-apple-macos13.0 -parse-as-library \
-	-o "$APP/Contents/MacOS/Quill" "$ROOT"/app/Sources/*.swift
+	-o "$APP/Contents/MacOS/Quillmount" "$ROOT"/app/Sources/*.swift
 
 # Icon: 1024 px master -> every size macOS wants -> AppIcon.icns
 swift "$ROOT/app/Tools/MakeAppIcon.swift" "$TMP/icon-1024.png"
@@ -20,7 +20,7 @@ done
 iconutil -c icns "$SET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 cp "$ROOT/app/Info.plist" "$APP/Contents/Info.plist"
-cp "$ROOT/build/quillfs" "$APP/Contents/Helpers/"
+cp "$ROOT/build/quillmount" "$APP/Contents/Helpers/"
 for t in mkntfs ntfsfix ntfslabel ntfsinfo; do cp "$ROOT/vendor/ntfs-3g/ntfsprogs/$t" "$APP/Contents/Helpers/"; done
 cp "$ROOT/scripts/install-daemon.sh" "$ROOT/scripts/uninstall-daemon.sh" "$APP/Contents/Resources/"
 chmod +x "$APP/Contents/Resources/"*.sh

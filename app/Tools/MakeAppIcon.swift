@@ -1,4 +1,4 @@
-// Draws the Quill app icon (1024 px) with CoreGraphics: a blue macOS-style
+// Draws the Quillmount app icon (1024 px) with CoreGraphics: a blue macOS-style
 // squircle holding a white drive slab and a quill nib writing on it.
 // usage: swift MakeAppIcon.swift <out.png>
 import AppKit

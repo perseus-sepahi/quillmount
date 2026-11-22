@@ -1,10 +1,10 @@
 /*
- * quillfs - read/write NTFS for macOS without a kernel extension.
+ * quillmount - read/write NTFS for macOS without a kernel extension.
  *
  * Copyright (c) 2026 Perseus Sepahi
  * Licensed under the GNU GPL v2 or later (links against libntfs-3g).
  *
- * `quillfs mount` opens an NTFS volume with libntfs-3g, serves it over NFSv3
+ * `quillmount mount` opens an NTFS volume with libntfs-3g, serves it over NFSv3
  * on a private Unix domain socket and asks the macOS NFS client to mount it.
  * Root is only needed to open a physical disk; it is given up before any
  * on-disk structure is parsed.
@@ -28,7 +28,7 @@
 
 #include "nfs3.h"
 #include "qvol.h"
-#include "quill.h"
+#include "quillmount.h"
 
 extern char **environ;
 
@@ -48,7 +48,7 @@ void q_log(const char *fmt, ...)
 
 	localtime_r(&now, &tm);
 	strftime(ts, sizeof(ts), "%H:%M:%S", &tm);
-	fprintf(stderr, "quillfs[%d] %s ", (int)getpid(), ts);
+	fprintf(stderr, "quillmount[%d] %s ", (int)getpid(), ts);
 	va_start(ap, fmt);
 	vfprintf(stderr, fmt, ap);
 	va_end(ap);
@@ -363,9 +363,9 @@ static int do_mount(struct mount_args *a)
 		if (!n || n > sizeof(sockdir) || strlen(sockdir) > 70)
 			snprintf(sockdir, sizeof(sockdir), "/tmp/");
 		if (is_disk)
-			snprintf(sockpath, sizeof(sockpath), "%s" QUILL_SOCK_PREFIX "%s.sock", sockdir, bsd);
+			snprintf(sockpath, sizeof(sockpath), "%s" QUILLMOUNT_SOCK_PREFIX "%s.sock", sockdir, bsd);
 		else
-			snprintf(sockpath, sizeof(sockpath), "%s" QUILL_SOCK_PREFIX "img%d.sock", sockdir, (int)getpid());
+			snprintf(sockpath, sizeof(sockpath), "%s" QUILLMOUNT_SOCK_PREFIX "img%d.sock", sockdir, (int)getpid());
 		srv = nfs_server_start(&cfg, sockpath, NULL);
 		/* mount_nfs takes "<socket path>" as the host name of an AF_LOCAL server. */
 		snprintf(from, sizeof(from), "<%s>:/%s", sockpath, label);
@@ -502,7 +502,7 @@ static int cmd_mount(int argc, char **argv)
 		sigaction(SIGTERM, &sa, NULL);
 		sigaction(SIGINT, &sa, NULL);
 		sigaction(SIGHUP, &sa, NULL);
-		snprintf(logpath, sizeof(logpath), "/tmp/quillfs-%d.log", (int)a.uid);
+		snprintf(logpath, sizeof(logpath), "/tmp/quillmount-%d.log", (int)a.uid);
 		logfd = open(logpath, O_WRONLY | O_CREAT | O_APPEND, 0644);
 		if (logfd >= 0) {
 			if (geteuid() == 0)
@@ -562,16 +562,16 @@ static int cmd_probe(int argc, char **argv)
 int q_usage(void)
 {
 	fprintf(stderr,
-		"quillfs %s - read/write NTFS for macOS, no kernel extension\n\n"
+		"quillmount %s - read/write NTFS for macOS, no kernel extension\n\n"
 		"usage:\n"
-		"  quillfs mount [-f] [-r] [-v] [--uid N --gid N] <device|image> [mountpoint]\n"
+		"  quillmount mount [-f] [-r] [-v] [--uid N --gid N] <device|image> [mountpoint]\n"
 		"      -f  stay in the foreground      -r  mount read-only      -v  verbose\n"
-		"  quillfs probe <device|image>        show label and sizes\n"
-		"  quillfs daemon [-v]                 auto-mount NTFS volumes as they appear (root)\n"
-		"  quillfs list                        list NTFS volumes and their state\n"
-		"  quillfs version\n\n"
+		"  quillmount probe <device|image>        show label and sizes\n"
+		"  quillmount daemon [-v]                 auto-mount NTFS volumes as they appear (root)\n"
+		"  quillmount list                        list NTFS volumes and their state\n"
+		"  quillmount version\n\n"
 		"Physical disks need root to open; the driver drops to your user right after.\n"
-		"  sudo quillfs mount /dev/disk4s1\n", QUILL_VERSION);
+		"  sudo quillmount mount /dev/disk4s1\n", QUILLMOUNT_VERSION);
 	return 64;
 }
 
@@ -588,7 +588,7 @@ int main(int argc, char **argv)
 	if (!strcmp(argv[1], "list"))
 		return q_list();
 	if (!strcmp(argv[1], "version")) {
-		printf("%s\n", QUILL_VERSION);
+		printf("%s\n", QUILLMOUNT_VERSION);
 		return 0;
 	}
 	return q_usage();

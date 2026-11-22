@@ -1,14 +1,14 @@
 #!/bin/bash
-# Installs the Quill auto-mount helper (run as root; the app does this through
+# Installs the Quillmount auto-mount helper (run as root; the app does this through
 # the standard password dialog). No restart, no kernel or system extension:
 # it is an ordinary launchd daemon and is removed by uninstall-daemon.sh.
-#   usage: install-daemon.sh /path/to/quillfs
+#   usage: install-daemon.sh /path/to/quillmount
 set -euo pipefail
 [ "$(id -u)" -eq 0 ] || { echo "run with sudo" >&2; exit 1; }
-SRC="${1:?path to the quillfs binary}"
-DST=/Library/PrivilegedHelperTools/com.perseus.quill.quillfs
-PLIST=/Library/LaunchDaemons/com.perseus.quill.daemon.plist
-LABEL=com.perseus.quill.daemon
+SRC="${1:?path to the quillmount binary}"
+DST=/Library/PrivilegedHelperTools/com.williamsepahi.Quillmount.helper
+PLIST=/Library/LaunchDaemons/com.williamsepahi.Quillmount.daemon.plist
+LABEL=com.williamsepahi.Quillmount.daemon
 
 launchctl bootout system/$LABEL 2>/dev/null || true
 mkdir -p /Library/PrivilegedHelperTools
@@ -24,10 +24,10 @@ cat > "$PLIST" <<PL
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
 	<key>ExitTimeOut</key><integer>30</integer>
-	<key>StandardErrorPath</key><string>/var/log/quill.log</string>
+	<key>StandardErrorPath</key><string>/var/log/quillmount.log</string>
 </dict>
 </plist>
 PL
 chown root:wheel "$PLIST"; chmod 0644 "$PLIST"
 launchctl bootstrap system "$PLIST"
-echo "Quill helper installed and running."
+echo "Quillmount helper installed and running."

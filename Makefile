@@ -1,9 +1,9 @@
-# Quill NTFS - top level build.
+# Quillmount - top level build.
 #
-#   make            build the engine (build/quillfs)
+#   make            build the engine (build/quillmount)
 #   make vendor     unpack and build libntfs-3g + ntfsprogs
 #   make test       run the end-to-end test-suite against a scratch image
-#   make app        build Quill.app (needs xcodegen)
+#   make app        build dist/Quillmount.app
 
 NTFS3G   := vendor/ntfs-3g
 LIBNTFS  := $(NTFS3G)/libntfs-3g/.libs/libntfs-3g.a
@@ -16,26 +16,31 @@ LDFLAGS  := -arch arm64 -mmacosx-version-min=13.0 \
 SRCS     := engine/main.c engine/nfs3.c engine/qvol.c engine/qio.c engine/da.c
 OBJS     := $(SRCS:engine/%.c=$(BUILD)/obj/%.o)
 
-all: $(BUILD)/quillfs
+all: $(BUILD)/quillmount
 
 $(BUILD)/obj/%.o: engine/%.c $(wildcard engine/*.h) | $(LIBNTFS)
 	@mkdir -p $(BUILD)/obj
 	$(CC) $(CFLAGS) -c -o "$@" "$<"
 
-$(BUILD)/quillfs: $(OBJS) $(LIBNTFS)
+$(BUILD)/quillmount: $(OBJS) $(LIBNTFS)
 	$(CC) -o "$@" $(OBJS) "$(LIBNTFS)" $(LDFLAGS)
 	codesign -s - -f "$@" 2>/dev/null || true
 
 vendor $(LIBNTFS):
 	./scripts/build-vendor.sh
 
-test: $(BUILD)/quillfs
+test: $(BUILD)/quillmount
 	./tests/run.sh
 
-app: $(BUILD)/quillfs
+app: $(BUILD)/quillmount
 	./scripts/build-app.sh
 
 clean:
-	rm -rf $(BUILD)/obj $(BUILD)/quillfs
+	rm -rf $(BUILD)/obj $(BUILD)/quillmount
 
 .PHONY: all vendor test app clean
+
+release:
+	./scripts/release.sh
+
+.PHONY: release

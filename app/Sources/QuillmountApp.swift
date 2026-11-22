@@ -56,8 +56,8 @@ struct VolumeRow: View {
 
     private var status: (text: String, color: Color) {
         switch v.state {
-        case .quillRW: return ("Read & write", .green)
-        case .quillRO: return ("Read-only (Windows hibernated or disk protected)", .orange)
+        case .mountedRW: return ("Read & write", .green)
+        case .mountedRO: return ("Read-only (Windows hibernated or disk protected)", .orange)
         case .system: return ("Mounted by another driver", .secondary)
         case .unmounted: return ("Not mounted", .secondary)
         }
@@ -73,7 +73,7 @@ struct VolumeRow: View {
             Spacer()
             if model.busy.contains(v.bsd) {
                 ProgressView().controlSize(.small)
-            } else if v.state == .quillRW || v.state == .quillRO {
+            } else if v.state == .mountedRW || v.state == .mountedRO {
                 Button("Show") { NSWorkspace.shared.open(URL(fileURLWithPath: v.mountPoint)) }
                 Button("Eject") { model.perform(v) { Engine.unmount(v) } }
             } else {
@@ -93,7 +93,7 @@ struct PanelView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("Quill NTFS").font(.title3.bold())
+                Text("Quillmount").font(.title3.bold())
                 Spacer()
                 Button { model.refresh() } label: { Image(systemName: "arrow.clockwise") }.buttonStyle(.borderless)
             }
@@ -124,11 +124,11 @@ struct PanelView: View {
 }
 
 @main
-struct QuillApp: App {
+struct QuillmountApp: App {
     @StateObject private var model = Model()
 
     var body: some Scene {
-        MenuBarExtra("Quill NTFS", systemImage: "externaldrive.badge.checkmark") {
+        MenuBarExtra("Quillmount", systemImage: "externaldrive.badge.checkmark") {
             PanelView(model: model)
         }
         .menuBarExtraStyle(.window)
