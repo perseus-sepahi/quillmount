@@ -30,4 +30,4 @@ Apple silicon Mac, macOS 13 or later (tested on macOS 27). Signed with Developer
 
 Quillmount is free, with no trial or paid tier, under the GNU GPL (version 2 or later). `ntfs-3g_ntfsprogs-2022.10.3.tgz` is the unmodified source of the ntfs-3g library and tools that Quillmount includes.
 
-`Quillmount.dmg` SHA-256: `SHA256_PLACEHOLDER`
+`Quillmount.dmg` SHA-256: `22b4ab7b8212cc1c13593a450d947fa956081a59c780c333b125b3d1089cf0f6`

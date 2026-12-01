@@ -1,5 +1,27 @@
 # Quillmount launch record
 
+## 1.0.1 (beta) — 30 November 2026
+
+Bug-fix update: version 1.0.1, build 2.
+
+- Fixed: moving a directory into its own subdirectory detached it from the volume; an unescaped volume label
+  could inject AppleScript into the administrator prompt; the root process followed a symlink at the /tmp log path.
+- The app now detects an automatic-mount helper older than itself and offers **Update helper**, because an app
+  update does not replace the helper's root-owned copy of the engine.
+- Release: https://github.com/perseus-sepahi/quillmount/releases/tag/v1.0.1
+  - `Quillmount.dmg`: Developer ID signed, app and DMG notarized (Accepted) and stapled; Gatekeeper: Notarized Developer ID.
+    SHA-256 `22b4ab7b8212cc1c13593a450d947fa956081a59c780c333b125b3d1089cf0f6`.
+  - `ntfs-3g_ntfsprogs-2022.10.3.tgz`: unmodified upstream source, as before.
+- Website: support page gained "Updating" (helper update), a Paragon note, and the safe removal order.
+
+### Tests at release
+- `make test`: 57/57 on a scratch image (three new regression checks).
+- Device test as root on a scratch image attached as `/dev/diskN`: 12/12 (mount, privilege drop, ownership,
+  write, refused self-move, symlink-safe log, clean eject, on-disk verification).
+- Observed: with Paragon NTFS for Mac running, it mounts new NTFS devices and refuses to release them, so
+  **Take over** fails with "files on it are in use".
+- Not tested: the automatic-mount helper install and **Update helper**, and a physical drive.
+
 ## 1.0.0 (beta) — 22 November 2026
 
 | | |
