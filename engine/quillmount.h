@@ -2,7 +2,7 @@
 #ifndef QUILLMOUNT_H
 #define QUILLMOUNT_H
 
-#define QUILLMOUNT_VERSION "1.0.0"
+#define QUILLMOUNT_VERSION "1.0.1"
 
 /*
  * Mounts made by quillmount have "<.../quillmount-<bsdname>.sock>:/<label>" as their

@@ -47,6 +47,18 @@ enum Engine {
 
     static var daemonInstalled: Bool { FileManager.default.fileExists(atPath: daemonPlist) }
 
+    static var appVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+    }
+
+    /// The running helper's version ("OK 1.0.1" -> "1.0.1"), or nil if it does not answer.
+    /// Updating the app does not replace the root copy of the engine the helper
+    /// runs from, so the app compares versions and offers to reinstall it.
+    static func helperVersion() -> String? {
+        guard let reply = askDaemon("ping\n"), reply.hasPrefix("OK ") else { return nil }
+        return String(reply.dropFirst(3))
+    }
+
     /// One request/one reply over the daemon's control socket; nil when it is not running.
     static func askDaemon(_ request: String) -> String? {
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)

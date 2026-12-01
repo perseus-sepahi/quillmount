@@ -7,6 +7,8 @@ final class Model: ObservableObject {
     @Published var autoMount = Engine.daemonInstalled
     @Published var busy: Set<String> = []
     @Published var message: String?
+    /// The auto-mount helper answers with a different version than this app.
+    @Published var helperOutdated = false
     private var timer: Timer?
 
     init() {
@@ -20,9 +22,12 @@ final class Model: ObservableObject {
         Task.detached {
             let v = Engine.volumes()
             let installed = Engine.daemonInstalled
+            let helper = installed ? Engine.helperVersion() : nil
+            let outdated = helper != nil && helper != Engine.appVersion
             await MainActor.run {
                 if self.volumes != v { self.volumes = v }
                 if self.autoMount != installed { self.autoMount = installed }
+                if self.helperOutdated != outdated { self.helperOutdated = outdated }
             }
         }
     }
@@ -45,6 +50,14 @@ final class Model: ObservableObject {
         let target = !autoMount
         Task.detached {
             let err = Engine.setAutoMount(target)
+            await MainActor.run { self.message = err; self.refresh() }
+        }
+    }
+
+    /// Reinstalls the helper from this app's copy of the engine.
+    func updateHelper() {
+        Task.detached {
+            let err = Engine.setAutoMount(true)
             await MainActor.run { self.message = err; self.refresh() }
         }
     }
@@ -112,8 +125,16 @@ struct PanelView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }.toggleStyle(.switch)
+            if model.autoMount && model.helperOutdated {
+                HStack(alignment: .top) {
+                    Text("The automatic-mount helper is from an older version of Quillmount. Updating it ejects mounted NTFS drives.")
+                        .font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    Button("Update helper") { model.updateHelper() }
+                }
+            }
             HStack {
-                Text("v1.0.0").font(.caption).foregroundStyle(.secondary)
+                Text("v\(Engine.appVersion)").font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button("Quit") { NSApp.terminate(nil) }
             }
