@@ -1105,6 +1105,55 @@ static int ad_rename(qvol *v, uint64_t fromdir, const char *from, uint64_t todir
 }
 
 /*
+ * Would moving `moved` into `dir` put it inside itself? Walks from `dir` up
+ * to the root through the parent recorded in each FILE_NAME attribute.
+ * Local file systems make this check themselves; over NFS it is the server's
+ * job, and without it the moved directory ends up detached in a loop.
+ * Returns 0 when the move is safe, EINVAL when it is not.
+ */
+static int moves_into_itself(qvol *v, u64 moved, uint64_t dir)
+{
+	u64 cur = MREF(dir);
+	int depth;
+
+	for (depth = 0; depth < 4096; depth++) {
+		ntfs_inode *ni;
+		ntfs_attr_search_ctx *ctx;
+		u64 parent = (u64)-1;
+		int err = 0;
+
+		if (cur == MREF(moved))
+			return EINVAL;
+		if (cur == FILE_root)
+			return 0;
+		ni = ntfs_inode_open(v->vol, cur);
+		if (!ni)
+			return ERRNO();
+		ctx = ntfs_attr_get_search_ctx(ni, NULL);
+		if (!ctx) {
+			err = ERRNO();
+		} else {
+			if (!ntfs_attr_lookup(AT_FILE_NAME, AT_UNNAMED, 0, CASE_SENSITIVE,
+					0, NULL, 0, ctx)) {
+				FILE_NAME_ATTR *fn = (FILE_NAME_ATTR *)((u8 *)ctx->attr
+						+ le16_to_cpu(ctx->attr->value_offset));
+				parent = le64_to_cpu(fn->parent_directory);
+			} else {
+				err = ERRNO();
+			}
+			ntfs_attr_put_search_ctx(ctx);
+		}
+		ntfs_inode_close(ni);
+		if (err)
+			return err;
+		if (parent == (u64)-1 || MREF(parent) == cur)
+			return EIO; /* damaged chain: refuse rather than guess */
+		cur = MREF(parent);
+	}
+	return EINVAL; /* deeper than any real tree: assume a loop */
+}
+
+/*
  * NTFS has no atomic rename: like ntfs-3g this adds the new name first and
  * removes the old one afterwards, so an interruption leaves an extra name
  * rather than a lost file. A replaced target is parked under a temporary
@@ -1127,6 +1176,13 @@ int qv_rename(qvol *v, uint64_t fromdir, const char *from, uint64_t todir, const
 	if (!s.exists) {
 		free(s.uname);
 		return is_ad_name(from) ? ad_rename(v, fromdir, from, todir, to) : ENOENT;
+	}
+	if (MREF(fromdir) != MREF(todir)) {
+		err = moves_into_itself(v, s.inum, todir);
+		if (err) {
+			free(s.uname);
+			return err;
+		}
 	}
 	err = resolve(v, todir, to, &d);
 	if (err) {

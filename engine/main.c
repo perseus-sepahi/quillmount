@@ -438,6 +438,39 @@ static int do_mount(struct mount_args *a)
 	return rc ? 10 : 0;
 }
 
+/*
+ * Opens the background log in /tmp, which anyone can write to. This runs as
+ * root, so it must not follow a symlink planted at that path, must not adopt
+ * a file someone else made (or a hard link to one), and only hands ownership
+ * to the user for a file it has just created itself. Returns -1 when no safe
+ * log is available.
+ */
+static int open_log(const char *path, uid_t uid, gid_t gid)
+{
+	const int base = O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC;
+	struct stat st;
+	int fd = open(path, base | O_CREAT | O_EXCL, 0600);
+
+	if (fd >= 0) {
+		if (geteuid() == 0 && fchown(fd, uid, gid)) {
+			close(fd);
+			unlink(path);
+			return -1;
+		}
+		return fd;
+	}
+	if (errno != EEXIST)
+		return -1;
+	fd = open(path, base);
+	if (fd < 0)
+		return -1;
+	if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_nlink != 1 || st.st_uid != uid) {
+		close(fd);
+		return -1;
+	}
+	return fd;
+}
+
 static int cmd_mount(int argc, char **argv)
 {
 	struct mount_args a = { .fd = -1, .status_fd = -1, .uid = getuid(), .gid = getgid() };
@@ -494,7 +527,7 @@ static int cmd_mount(int argc, char **argv)
 		return 1;
 	if (pid == 0) {
 		struct sigaction sa = { .sa_handler = on_signal };
-		int logfd;
+		int logfd, have_log;
 		char logpath[MAXPATHLEN];
 
 		close(pipefd[0]);
@@ -503,10 +536,9 @@ static int cmd_mount(int argc, char **argv)
 		sigaction(SIGINT, &sa, NULL);
 		sigaction(SIGHUP, &sa, NULL);
 		snprintf(logpath, sizeof(logpath), "/tmp/quillmount-%d.log", (int)a.uid);
-		logfd = open(logpath, O_WRONLY | O_CREAT | O_APPEND, 0644);
-		if (logfd >= 0) {
-			if (geteuid() == 0)
-				fchown(logfd, a.uid, a.gid);
+		logfd = open_log(logpath, a.uid, a.gid);
+		have_log = logfd >= 0;
+		if (have_log) {
 			dup2(logfd, 2);
 			close(logfd);
 		}
@@ -514,6 +546,12 @@ static int cmd_mount(int argc, char **argv)
 		if (logfd >= 0) {
 			dup2(logfd, 0);
 			dup2(logfd, 1);
+			/*
+			 * No usable log: do not keep the caller's stderr either, or a
+			 * caller reading it to EOF (osascript) would wait for us forever.
+			 */
+			if (!have_log)
+				dup2(logfd, 2);
 			close(logfd);
 		}
 		a.status_fd = pipefd[1];

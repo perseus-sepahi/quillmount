@@ -25,9 +25,15 @@ unmount_img() {
 	for _ in $(seq 1 50); do pgrep -f "quillmount mount.*$IMG" >/dev/null || return 0; sleep 0.1; done
 	return 1
 }
+LOG="/tmp/quillmount-$(id -u).log"
+restore_log() {
+	[ -L "$LOG" ] && rm -f "$LOG"
+	[ -f "$WORK/log.saved" ] && mv "$WORK/log.saved" "$LOG"
+}
 cleanup() {
 	mount | grep -q " $MNT " && unmount_img
 	pkill -f "quillmount mount.*$WORK" 2>/dev/null
+	restore_log
 	rm -rf "$WORK"
 }
 trap cleanup EXIT
@@ -87,6 +93,8 @@ mv r3 r2;                       check "rename over an existing file" '[ "$(cat r
 mkdir m1 m2; echo in > m1/f; mv m1 m2/
 check "move a directory into another" '[ "$(cat m2/m1/f)" = in ]'
 mkdir e1 e2; mv e1 e2;          check "rename a directory onto an empty one (moves inside)" '[ -d e2/e1 ]'
+mkdir -p cyc/x/y; echo keep > cyc/f
+check "moving a directory into its own subdirectory is refused" '! mv cyc cyc/x/y/ 2>/dev/null && ! mv cyc cyc/x/ 2>/dev/null && [ "$(cat cyc/f)" = keep ] && [ -d cyc/x/y ]'
 check "no temporary rename names left behind" '! ls -a | grep -q quillmount-rename'
 
 echo "== links"
@@ -159,6 +167,7 @@ assert u.normalize(\"NFC\",\"Ångström-café\").encode(\"utf-16-le\") in d
 assert u.normalize(\"NFD\",\"Ångström-café\").encode(\"utf-16-le\") not in d" "$IMG"'
 check "no ._ files exist on disk" '! "$PROGS/ntfsls" -a "$IMG" | grep -q "^\._"'
 check "AppleDouble lives in a named stream" '"$PROGS/ntfsinfo" -F a2.txt "$IMG" | grep -q AppleDouble'
+check "a refused self-move leaves the directory attached to the root" '"$PROGS/ntfsls" "$IMG" | grep -qx cyc'
 check "remounts" 'mount_img'
 check "data and xattrs persist across a remount" 'cmp "$MNT/rw.bin" "$WORK/rw.ref" && [ "$(xattr -p com.quillmount.test "$MNT/a2.txt")" = value-1 ] && [ "$(ls "$MNT/many" | wc -l)" -eq 1500 ]'
 unmount_img
@@ -173,6 +182,15 @@ echo "== safety"
 check "a second mount of a mounted image is refused" 'mount_img && ! "$Q" mount "$IMG" "$WORK/mnt2" 2>/dev/null; unmount_img'
 printf 'this is not ntfs' | dd of="$WORK/junk.img" bs=1m count=1 conv=sync 2>/dev/null
 check "a non-NTFS image is refused with a clear message" '"$Q" mount "$WORK/junk.img" "$MNT" 2>&1 | grep -qi "not an ntfs"'
+# The background log lives in world-writable /tmp: a symlink planted there
+# must never be followed. The real log is set aside and put back afterwards.
+if [ ! -L "$LOG" ] && { [ ! -e "$LOG" ] || [ -f "$LOG" ]; }; then
+	[ -e "$LOG" ] && mv "$LOG" "$WORK/log.saved"
+	echo original > "$WORK/victim"; ln -s "$WORK/victim" "$LOG"
+	mount_img; unmount_img
+	check "the background log never follows a planted symlink" '[ "$(cat "$WORK/victim")" = original ]'
+	restore_log
+fi
 mount_img; PID=$(pgrep -f "quillmount mount.*$IMG" | head -1); echo sig > "$MNT/sig.txt"; kill -TERM "$PID"; sleep 2
 check "SIGTERM unmounts and flushes" '! mount | grep -q " $MNT " && "$PROGS/ntfscat" "$IMG" sig.txt | grep -q sig'
 

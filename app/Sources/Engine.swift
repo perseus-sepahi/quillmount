@@ -69,10 +69,17 @@ enum Engine {
         return n > 0 ? String(decoding: buf[0..<n], as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) : nil
     }
 
+    /// An AppleScript string literal for arbitrary text. Volume labels come from
+    /// the drive itself, so they are untrusted: without this a label containing
+    /// `"` could close the string and inject AppleScript into the root prompt.
+    static func appleScriptLiteral(_ s: String) -> String {
+        let printable = String(String.UnicodeScalarView(s.unicodeScalars.filter { $0.value >= 0x20 && $0.value != 0x7F }))
+        return "\"" + printable.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"") + "\""
+    }
+
     /// Runs a shell command as root through the standard macOS password dialog.
     static func runAsAdmin(_ command: String, prompt: String) -> (ok: Bool, message: String) {
-        let escaped = command.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
-        let script = "do shell script \"\(escaped)\" with prompt \"\(prompt)\" with administrator privileges"
+        let script = "do shell script \(appleScriptLiteral(command)) with prompt \(appleScriptLiteral(prompt)) with administrator privileges"
         let r = run("/usr/bin/osascript", ["-e", script])
         return (r.status == 0, (r.status == 0 ? r.out : r.err).trimmingCharacters(in: .whitespacesAndNewlines))
     }

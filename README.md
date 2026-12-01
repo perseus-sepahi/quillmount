@@ -45,7 +45,7 @@ NTFS drives automatically** to have drives mount as you plug them in.
 | Engine (C) | `engine/`: `qio` raw-device I/O, `qvol` file-system operations, `nfs3` server, `da` DiskArbitration daemon, `main` command line |
 | App (SwiftUI menu bar) | `app/` |
 | Scripts | `scripts/build-vendor.sh`, `build-app.sh`, `release.sh`, `install-daemon.sh`, `uninstall-daemon.sh` |
-| Tests | `tests/run.sh`: 54 end-to-end checks on a scratch image; never touches a real disk |
+| Tests | `tests/run.sh`: 57 end-to-end checks on a scratch image; never touches a real disk |
 
 ## Build from source
 
